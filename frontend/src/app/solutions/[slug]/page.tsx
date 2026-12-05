@@ -16,21 +16,17 @@ import {
 } from 'lucide-react';
 import { Container, SectionHeader } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackProducts } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return fallbackProducts.map((p) => ({
-    slug: p.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const product = fallbackProducts.find((p) => p.slug === slug);
+  const product = await api.getProductBySlug(slug);
 
   if (!product) {
     return { title: 'Product Not Found | Sardauna Tech Lab Ltd' };
@@ -44,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params;
-  const product = fallbackProducts.find((p) => p.slug === slug);
+  const product = await api.getProductBySlug(slug);
 
   if (!product) {
     notFound();

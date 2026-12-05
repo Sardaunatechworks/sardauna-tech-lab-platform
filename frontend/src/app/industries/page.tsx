@@ -16,14 +16,17 @@ import {
 } from 'lucide-react';
 import { Container, SectionHeader } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackIndustries } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Industries We Serve | Sardauna Tech Lab Ltd',
   description: 'Discover how Sardauna Tech Lab Ltd engineers software solutions across SMEs, Retail, Hospitality, Events, Education, and Government sectors.'
 };
 
-export default function IndustriesIndexPage() {
+export default async function IndustriesIndexPage() {
+  const industriesList = await api.getIndustries();
   const iconMap: Record<string, React.ReactNode> = {
     Building2: <Building2 className="w-6 h-6 text-[#F5A623]" />,
     ShoppingBag: <ShoppingBag className="w-6 h-6 text-[#F5A623]" />,
@@ -59,7 +62,7 @@ export default function IndustriesIndexPage() {
       <section className="bg-white text-[#0F172A] py-20 border-b border-[#E2E8F0]">
         <Container size="lg">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {fallbackIndustries.map((ind) => (
+            {industriesList.map((ind) => (
               <div
                 key={ind.name}
                 className="bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] p-8 flex flex-col justify-between hover:bg-white hover:border-[#CBD5E1] hover:shadow-corporate-md transition-all duration-200"

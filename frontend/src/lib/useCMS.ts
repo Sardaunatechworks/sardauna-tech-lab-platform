@@ -1,180 +1,210 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { 
-  CMSData, 
-  getCMSData, 
-  saveCMSData, 
-  resetCMSData, 
+import {
+  CMSData,
   defaultCMSData,
   TeamMemberCMS,
   PartnerCMS,
-  SectionContentCMS
+  SectionContentCMS,
 } from './cms-store';
-import { 
-  Service, 
-  Product, 
-  Project, 
-  Article, 
-  CareerOpening, 
-  SiteSettings 
+import {
+  api,
+  extractSectionsFromSettings,
+  sectionsToSettingsPayload,
+} from './api';
+import {
+  Service,
+  Product,
+  Project,
+  Article,
+  CareerOpening,
+  SiteSettings,
 } from '@/types';
+
+const EVENT_KEY = 'stl_cms_update';
+
+async function fetchLiveCMSData(): Promise<CMSData> {
+  const [
+    rawSettings,
+    services,
+    products,
+    projects,
+    team,
+    partners,
+    articles,
+    careers,
+  ] = await Promise.all([
+    api.getRawSettings(),
+    api.getServices(),
+    api.getProducts(),
+    api.getProjects(),
+    api.getTeamCMS(),
+    api.getPartners(),
+    api.getArticles(),
+    api.getCareers(),
+  ]);
+
+  return {
+    sections: extractSectionsFromSettings(rawSettings),
+    services,
+    products,
+    projects,
+    team,
+    partners,
+    articles,
+    careers,
+    settings: {
+      ...defaultCMSData.settings,
+      ...rawSettings,
+    } as SiteSettings,
+    lastUpdated: Date.now(),
+  };
+}
 
 export function useCMS() {
   const [data, setData] = useState<CMSData>(defaultCMSData);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const live = await fetchLiveCMSData();
+    setData(live);
+    setIsLoaded(true);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: live }));
+    }
+    return live;
+  }, []);
 
   useEffect(() => {
-    // Initial client mount read
-    setData(getCMSData());
-    setIsLoaded(true);
+    let mounted = true;
+    fetchLiveCMSData().then((live) => {
+      if (mounted) {
+        setData(live);
+        setIsLoaded(true);
+      }
+    });
 
     const handleCustomUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<CMSData>;
       if (customEvent.detail) {
         setData(customEvent.detail);
-      } else {
-        setData(getCMSData());
       }
     };
 
-    const handleStorageUpdate = (e: StorageEvent) => {
-      if (e.key === 'stl_cms_data_v2' || !e.key) {
-        setData(getCMSData());
-      }
-    };
-
-    window.addEventListener('stl_cms_update', handleCustomUpdate);
-    window.addEventListener('storage', handleStorageUpdate);
-
+    window.addEventListener(EVENT_KEY, handleCustomUpdate);
     return () => {
-      window.removeEventListener('stl_cms_update', handleCustomUpdate);
-      window.removeEventListener('storage', handleStorageUpdate);
+      mounted = false;
+      window.removeEventListener(EVENT_KEY, handleCustomUpdate);
     };
   }, []);
 
-  const updateSections = useCallback((sections: Partial<SectionContentCMS>) => {
-    const current = getCMSData();
-    return saveCMSData({
-      sections: { ...current.sections, ...sections }
-    });
-  }, []);
+  const withMutation = useCallback(
+    async (fn: () => Promise<unknown>) => {
+      setIsSaving(true);
+      try {
+        await fn();
+        return await refresh();
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [refresh]
+  );
 
-  const saveService = useCallback((service: Service) => {
-    const current = getCMSData();
-    const exists = current.services.some(s => s.id === service.id || s.slug === service.slug);
-    const updated = exists
-      ? current.services.map(s => (s.id === service.id || s.slug === service.slug) ? service : s)
-      : [...current.services, { ...service, id: service.id || Date.now() }];
-    return saveCMSData({ services: updated });
-  }, []);
+  const updateSections = useCallback(
+    (sections: Partial<SectionContentCMS>) =>
+      withMutation(() => api.adminUpdateSettings(sectionsToSettingsPayload(sections))),
+    [withMutation]
+  );
 
-  const deleteService = useCallback((slugOrId: string | number) => {
-    const current = getCMSData();
-    const updated = current.services.filter(s => s.id !== slugOrId && s.slug !== slugOrId);
-    return saveCMSData({ services: updated });
-  }, []);
+  const saveService = useCallback(
+    (service: Service) => withMutation(() => api.adminSaveService(service)),
+    [withMutation]
+  );
 
-  const saveProduct = useCallback((product: Product) => {
-    const current = getCMSData();
-    const exists = current.products.some(p => p.id === product.id || p.slug === product.slug);
-    const updated = exists
-      ? current.products.map(p => (p.id === product.id || p.slug === product.slug) ? product : p)
-      : [...current.products, { ...product, id: product.id || Date.now() }];
-    return saveCMSData({ products: updated });
-  }, []);
+  const deleteService = useCallback(
+    (id: string | number) => withMutation(() => api.adminDeleteService(id)),
+    [withMutation]
+  );
 
-  const deleteProduct = useCallback((slugOrId: string | number) => {
-    const current = getCMSData();
-    const updated = current.products.filter(p => p.id !== slugOrId && p.slug !== slugOrId);
-    return saveCMSData({ products: updated });
-  }, []);
+  const saveProduct = useCallback(
+    (product: Product) => withMutation(() => api.adminSaveProduct(product)),
+    [withMutation]
+  );
 
-  const saveProject = useCallback((project: Project) => {
-    const current = getCMSData();
-    const exists = current.projects.some(p => p.id === project.id || p.slug === project.slug);
-    const updated = exists
-      ? current.projects.map(p => (p.id === project.id || p.slug === project.slug) ? project : p)
-      : [...current.projects, { ...project, id: project.id || Date.now() }];
-    return saveCMSData({ projects: updated });
-  }, []);
+  const deleteProduct = useCallback(
+    (id: string | number) => withMutation(() => api.adminDeleteProduct(id)),
+    [withMutation]
+  );
 
-  const deleteProject = useCallback((slugOrId: string | number) => {
-    const current = getCMSData();
-    const updated = current.projects.filter(p => p.id !== slugOrId && p.slug !== slugOrId);
-    return saveCMSData({ projects: updated });
-  }, []);
+  const saveProject = useCallback(
+    (project: Project) => withMutation(() => api.adminSaveProject(project)),
+    [withMutation]
+  );
 
-  const saveTeamMember = useCallback((member: TeamMemberCMS) => {
-    const current = getCMSData();
-    const exists = current.team.some(t => t.id === member.id);
-    const updated = exists
-      ? current.team.map(t => t.id === member.id ? member : t)
-      : [...current.team, { ...member, id: member.id || `team-${Date.now()}` }];
-    return saveCMSData({ team: updated });
-  }, []);
+  const deleteProject = useCallback(
+    (id: string | number) => withMutation(() => api.adminDeleteProject(id)),
+    [withMutation]
+  );
 
-  const deleteTeamMember = useCallback((id: string) => {
-    const current = getCMSData();
-    const updated = current.team.filter(t => t.id !== id);
-    return saveCMSData({ team: updated });
-  }, []);
+  const saveTeamMember = useCallback(
+    (member: TeamMemberCMS) => withMutation(() => api.adminSaveTeamMember(member)),
+    [withMutation]
+  );
 
-  const savePartner = useCallback((partner: PartnerCMS) => {
-    const current = getCMSData();
-    const exists = current.partners.some(p => p.id === partner.id);
-    const updated = exists
-      ? current.partners.map(p => p.id === partner.id ? partner : p)
-      : [...current.partners, { ...partner, id: partner.id || `partner-${Date.now()}` }];
-    return saveCMSData({ partners: updated });
-  }, []);
+  const deleteTeamMember = useCallback(
+    (id: string) => withMutation(() => api.adminDeleteTeamMember(id)),
+    [withMutation]
+  );
 
-  const deletePartner = useCallback((id: string) => {
-    const current = getCMSData();
-    const updated = current.partners.filter(p => p.id !== id);
-    return saveCMSData({ partners: updated });
-  }, []);
+  const savePartner = useCallback(
+    (partner: PartnerCMS) => withMutation(() => api.adminSavePartner(partner)),
+    [withMutation]
+  );
 
-  const saveArticle = useCallback((article: Article) => {
-    const current = getCMSData();
-    const exists = current.articles.some(a => a.id === article.id || a.slug === article.slug);
-    const updated = exists
-      ? current.articles.map(a => (a.id === article.id || a.slug === article.slug) ? article : a)
-      : [...current.articles, { ...article, id: article.id || Date.now() }];
-    return saveCMSData({ articles: updated });
-  }, []);
+  const deletePartner = useCallback(
+    (id: string) => withMutation(() => api.adminDeletePartner(id)),
+    [withMutation]
+  );
 
-  const deleteArticle = useCallback((slugOrId: string | number) => {
-    const current = getCMSData();
-    const updated = current.articles.filter(a => a.id !== slugOrId && a.slug !== slugOrId);
-    return saveCMSData({ articles: updated });
-  }, []);
+  const saveArticle = useCallback(
+    (article: Article) => withMutation(() => api.adminSaveArticle(article)),
+    [withMutation]
+  );
 
-  const saveCareer = useCallback((career: CareerOpening) => {
-    const current = getCMSData();
-    const exists = current.careers.some(c => c.id === career.id || c.slug === career.slug);
-    const updated = exists
-      ? current.careers.map(c => (c.id === career.id || c.slug === career.slug) ? career : c)
-      : [...current.careers, { ...career, id: career.id || Date.now() }];
-    return saveCMSData({ careers: updated });
-  }, []);
+  const deleteArticle = useCallback(
+    (id: string | number) => withMutation(() => api.adminDeleteArticle(id)),
+    [withMutation]
+  );
 
-  const deleteCareer = useCallback((slugOrId: string | number) => {
-    const current = getCMSData();
-    const updated = current.careers.filter(c => c.id !== slugOrId && c.slug !== slugOrId);
-    return saveCMSData({ careers: updated });
-  }, []);
+  const saveCareer = useCallback(
+    (career: CareerOpening) => withMutation(() => api.adminSaveCareer(career)),
+    [withMutation]
+  );
 
-  const updateSettings = useCallback((settings: Partial<SiteSettings>) => {
-    const current = getCMSData();
-    return saveCMSData({
-      settings: { ...current.settings, ...settings }
-    });
-  }, []);
+  const deleteCareer = useCallback(
+    (id: string | number) => withMutation(() => api.adminDeleteCareer(id)),
+    [withMutation]
+  );
+
+  const updateSettings = useCallback(
+    (settings: Partial<SiteSettings>) => {
+      const payload: Record<string, string> = {};
+      Object.entries(settings).forEach(([key, val]) => {
+        if (val !== undefined) payload[key] = String(val ?? '');
+      });
+      return withMutation(() => api.adminUpdateSettings(payload));
+    },
+    [withMutation]
+  );
 
   return {
     data,
     isLoaded,
+    isSaving,
+    refresh,
     updateSections,
     saveService,
     deleteService,
@@ -191,6 +221,6 @@ export function useCMS() {
     saveCareer,
     deleteCareer,
     updateSettings,
-    resetToDefault: resetCMSData
+    resetToDefault: refresh,
   };
 }

@@ -19,21 +19,17 @@ import {
 } from 'lucide-react';
 import { Container, SectionHeader } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackServices } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return fallbackServices.map((s) => ({
-    slug: s.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const service = fallbackServices.find((s) => s.slug === slug);
+  const service = await api.getServiceBySlug(slug);
 
   if (!service) {
     return { title: 'Service Not Found | Sardauna Tech Lab Ltd' };
@@ -47,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ServiceDetailPage({ params }: Props) {
   const { slug } = await params;
-  const service = fallbackServices.find((s) => s.slug === slug);
+  const service = await api.getServiceBySlug(slug);
 
   if (!service) {
     notFound();

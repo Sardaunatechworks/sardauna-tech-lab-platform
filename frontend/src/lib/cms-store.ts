@@ -227,61 +227,14 @@ export const defaultCMSData: CMSData = {
   lastUpdated: Date.now()
 };
 
-const STORAGE_KEY = 'stl_cms_data_v2';
-const EVENT_KEY = 'stl_cms_update';
-
 export function getCMSData(): CMSData {
-  if (typeof window === 'undefined') {
-    return defaultCMSData;
-  }
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return defaultCMSData;
-    }
-    const parsed = JSON.parse(raw);
-    return {
-      ...defaultCMSData,
-      ...parsed,
-      sections: { ...defaultCMSData.sections, ...(parsed.sections || {}) },
-      services: parsed.services?.length ? parsed.services : defaultCMSData.services,
-      products: parsed.products?.length ? parsed.products : defaultCMSData.products,
-      projects: parsed.projects?.length ? parsed.projects : defaultCMSData.projects,
-      team: parsed.team?.length ? parsed.team : defaultCMSData.team,
-      partners: parsed.partners?.length ? parsed.partners : defaultCMSData.partners,
-      articles: parsed.articles?.length ? parsed.articles : defaultCMSData.articles,
-      careers: parsed.careers?.length ? parsed.careers : defaultCMSData.careers,
-      settings: { ...defaultCMSData.settings, ...(parsed.settings || {}) }
-    };
-  } catch {
-    return defaultCMSData;
-  }
+  return defaultCMSData;
 }
 
-export function saveCMSData(data: Partial<CMSData>): CMSData {
-  if (typeof window === 'undefined') return defaultCMSData;
-  const current = getCMSData();
-  const updated: CMSData = {
-    ...current,
-    ...data,
-    lastUpdated: Date.now()
-  };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: updated }));
-  } catch (err) {
-    console.error('Failed to persist CMS data', err);
-  }
-  return updated;
+export function saveCMSData(_data: Partial<CMSData>): CMSData {
+  return defaultCMSData;
 }
 
 export function resetCMSData(): CMSData {
-  if (typeof window === 'undefined') return defaultCMSData;
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent(EVENT_KEY, { detail: defaultCMSData }));
-  } catch (err) {
-    console.error('Failed to reset CMS data', err);
-  }
   return defaultCMSData;
 }

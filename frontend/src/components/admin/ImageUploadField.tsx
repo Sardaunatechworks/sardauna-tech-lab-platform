@@ -2,7 +2,8 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import { Upload, X, Image as ImageIcon, Link as LinkIcon, Check } from 'lucide-react';
+import { Upload, X, Image as ImageIcon, Link as LinkIcon, Check, Loader2 } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface ImageUploadFieldProps {
   label: string;
@@ -23,6 +24,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [mode, setMode] = useState<'upload' | 'url'>('upload');
   const [urlInput, setUrlInput] = useState(value || '');
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const aspectClasses = {
     square: 'w-24 h-24 sm:w-28 sm:h-28',
@@ -31,61 +34,23 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     banner: 'w-full aspect-[21/9] max-h-44'
   }[aspectRatio];
 
-  const handleFile = (file: File) => {
+  const handleFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (PNG, JPG, WEBP, SVG).');
+      setUploadError('Please select a valid image file (PNG, JPG, WEBP, SVG).');
       return;
     }
 
-    // Compress & resize image to maintain fast localStorage performance
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      if (!result) return;
-
-      // If svg, use as is
-      if (file.type === 'image/svg+xml' || file.size < 400 * 1024) {
-        onChange(result);
-        setUrlInput(result);
-        return;
-      }
-
-      // Resize via HTML5 Canvas for optimal localStorage persistence
-      const img = new (window as any).Image();
-      img.src = result;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxDimension = 1200;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > maxDimension) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          }
-        } else {
-          if (height > maxDimension) {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          onChange(compressedDataUrl);
-          setUrlInput(compressedDataUrl);
-        } else {
-          onChange(result);
-          setUrlInput(result);
-        }
-      };
-    };
-    reader.readAsDataURL(file);
+    setUploadError(null);
+    setIsUploading(true);
+    try {
+      const uploadedUrl = await api.uploadMedia(file);
+      onChange(uploadedUrl);
+      setUrlInput(uploadedUrl);
+    } catch (err: any) {
+      setUploadError(err?.message || 'Failed to upload image to server.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -136,7 +101,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
                   alt="Uploaded preview"
                   fill
                   className="object-cover"
-                  unoptimized={value.startsWith('data:')}
+                  unoptimized
                 />
               </div>
 
@@ -144,10 +109,10 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               <div className="flex-1 space-y-1.5 min-w-0">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                   <Check className="w-3.5 h-3.5" />
-                  <span>Image Loaded &amp; Synced</span>
+                  <span>{isUploading ? 'Uploading to server...' : 'Image Stored on Server'}</span>
                 </div>
                 <p className="text-[11px] text-[#64748B] truncate">
-                  {value.startsWith('data:') ? 'Local file uploaded (Base64 optimized)' : value}
+                  {value}
                 </p>
                 <div className="flex items-center gap-2 pt-1">
                   <button
@@ -187,11 +152,11 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             >
               <div className="flex flex-col items-center justify-center space-y-2">
                 <div className="w-10 h-10 rounded-full bg-[#06101E] text-[#F5A623] flex items-center justify-center shadow-sm">
-                  <Upload className="w-5 h-5" />
+                  {isUploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
                 </div>
                 <div>
                   <p className="text-xs font-bold text-[#0F172A]">
-                    Click to browse from your computer
+                    {isUploading ? 'Uploading image to server...' : 'Click to browse from your computer'}
                   </p>
                   <p className="text-[11px] text-[#64748B] mt-0.5">
                     or drag and drop PNG, JPG, WEBP, SVG (up to 10MB)
@@ -243,6 +208,10 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
             </button>
           )}
         </div>
+      )}
+
+      {uploadError && (
+        <p className="text-[11px] font-medium text-red-600">{uploadError}</p>
       )}
 
       {helperText && (

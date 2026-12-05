@@ -39,6 +39,7 @@ import { Service, Product, Project, Article, CareerOpening } from '@/types';
 import { TeamMemberCMS, PartnerCMS } from '@/lib/cms-store';
 import { ImageUploadField } from '@/components/admin/ImageUploadField';
 import { logoutAdmin, verifyAdminSession, getAdminUser, AdminUser } from '@/lib/auth';
+import { api } from '@/lib/api';
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<
@@ -53,6 +54,8 @@ export default function AdminDashboardPage() {
   const {
     data: cms,
     isLoaded,
+    isSaving,
+    refresh,
     updateSections,
     saveService,
     deleteService,
@@ -69,7 +72,6 @@ export default function AdminDashboardPage() {
     saveCareer,
     deleteCareer,
     updateSettings,
-    resetToDefault
   } = useCMS();
 
   // Active editing modals
@@ -78,26 +80,44 @@ export default function AdminDashboardPage() {
 
   // Section Form state
   const [sectionForm, setSectionForm] = useState(cms.sections);
+  const [settingsForm, setSettingsForm] = useState({
+    company_email: cms.settings.company_email || '',
+    phone_primary: cms.settings.phone_primary || '',
+    address: cms.settings.address || '',
+  });
 
   useEffect(() => {
     if (isLoaded) {
       setSectionForm(cms.sections);
+      setSettingsForm({
+        company_email: cms.settings.company_email || (cms.settings as any).contact_email || '',
+        phone_primary: cms.settings.phone_primary || (cms.settings as any).contact_phone || '',
+        address: cms.settings.address || '',
+      });
     }
-  }, [isLoaded, cms.sections]);
+  }, [isLoaded, cms.sections, cms.settings]);
 
   // Toast notification
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Mock CRM enquiry dataset
-  const [enquiries, setEnquiries] = useState([
-    { id: 101, name: 'Aminu Bello', email: 'aminu.b@kanomerchants.com', company: 'Kano Commercial Syndicate', service: 'TraderERP Suite', status: 'new', date: 'Today, 10:14 AM', message: 'Looking for a 4-branch deployment with receipt printers.' },
-    { id: 102, name: 'Zainab Danladi', email: 'zainab@eventshorizon.ng', company: 'Horizon Entertainment Ltd', service: 'EventPass Platform', status: 'reviewing', date: 'Yesterday, 4:30 PM', message: 'Need gate scanning app for 5,000 attendee festival in Dutse.' },
-    { id: 103, name: 'Farouk Usman', email: 'fusman@jigawalogistics.org', company: 'Jigawa Integrated Logistics', service: 'Custom Software Systems', status: 'proposal_sent', date: 'Aug 20, 2026', message: 'Cargo tracking and driver dispatch portal requirement.' },
-    { id: 104, name: 'Ibrahim Sani', email: 'isani@dutsehealth.gov.ng', company: 'Regional Health Registry', service: 'Backend & Cloud Solutions', status: 'won', date: 'Aug 18, 2026', message: 'Database optimization and server migration.' },
-  ]);
+  // Live CRM enquiries from database
+  const [enquiries, setEnquiries] = useState<any[]>([]);
+  const [enquiriesLoading, setEnquiriesLoading] = useState(false);
+
+  const loadEnquiries = async () => {
+    setEnquiriesLoading(true);
+    try {
+      const items = await api.adminGetEnquiries();
+      setEnquiries(items);
+    } catch {
+      // Keep current list if fetch fails
+    } finally {
+      setEnquiriesLoading(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -119,6 +139,7 @@ export default function AdminDashboardPage() {
           if (cached) setUser(cached);
         }
         setIsAuthChecking(false);
+        loadEnquiries();
       } catch {
         if (isMounted) {
           router.replace('/admin/login?reason=session_expired');
@@ -138,15 +159,34 @@ export default function AdminDashboardPage() {
     router.replace('/admin/login');
   };
 
-  const updateEnquiryStatus = (id: number, status: string) => {
-    setEnquiries(enquiries.map(e => e.id === id ? { ...e, status } : e));
-    showToast('Enquiry status updated.');
+  const updateEnquiryStatus = async (id: number, status: string) => {
+    try {
+      await api.adminUpdateEnquiry(id, { status });
+      setEnquiries(enquiries.map(e => e.id === id ? { ...e, status } : e));
+      showToast('Enquiry status saved to database.');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update enquiry status.');
+    }
   };
 
-  const handleSaveSections = (e: React.FormEvent) => {
+  const handleSaveSections = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSections(sectionForm);
-    showToast('Website section content synchronized live!');
+    try {
+      await updateSections(sectionForm);
+      showToast('Website section content saved to database!');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save section content.');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updateSettings(settingsForm);
+      showToast('Site settings saved to database!');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save settings.');
+    }
   };
 
   const navItems = [
@@ -642,7 +682,7 @@ export default function AdminDashboardPage() {
                           <button
                             onClick={() => {
                               if (confirm(`Delete service "${service.title}"?`)) {
-                                deleteService(service.slug);
+                                deleteService(service.id);
                                 showToast(`Deleted service "${service.title}".`);
                               }
                             }}
@@ -735,7 +775,7 @@ export default function AdminDashboardPage() {
                           <button
                             onClick={() => {
                               if (confirm(`Delete product "${product.name}"?`)) {
-                                deleteProduct(product.slug);
+                                deleteProduct(product.id);
                                 showToast(`Deleted product "${product.name}".`);
                               }
                             }}
@@ -850,7 +890,7 @@ export default function AdminDashboardPage() {
                       <button
                         onClick={() => {
                           if (confirm(`Delete project "${project.title}"?`)) {
-                            deleteProject(project.slug);
+                            deleteProject(project.id);
                             showToast(`Deleted project "${project.title}".`);
                           }
                         }}
@@ -1104,7 +1144,7 @@ export default function AdminDashboardPage() {
                       <button
                         onClick={() => {
                           if (confirm(`Delete article "${article.title}"?`)) {
-                            deleteArticle(article.slug);
+                            deleteArticle(article.id);
                             showToast(`Deleted article "${article.title}".`);
                           }
                         }}
@@ -1182,7 +1222,7 @@ export default function AdminDashboardPage() {
                       <button
                         onClick={() => {
                           if (confirm(`Delete position "${career.title}"?`)) {
-                            deleteCareer(career.slug);
+                            deleteCareer(career.id);
                             showToast(`Deleted position "${career.title}".`);
                           }
                         }}
@@ -1208,7 +1248,11 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-sm overflow-hidden divide-y divide-[#E2E8F0]">
-                {enquiries.map((enq) => (
+                {enquiriesLoading ? (
+                  <div className="p-8 text-center text-xs text-[#64748B]">Loading live enquiries from database...</div>
+                ) : enquiries.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-[#64748B]">No enquiries found in the database yet.</div>
+                ) : enquiries.map((enq) => (
                   <div key={enq.id} className="p-6 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
@@ -1216,7 +1260,7 @@ export default function AdminDashboardPage() {
                         <div className="text-xs text-[#64748B] flex items-center gap-2 mt-0.5">
                           <span>{enq.email}</span>
                           <span>&bull;</span>
-                          <span className="font-semibold text-[#0F172A]">{enq.company}</span>
+                          <span className="font-semibold text-[#0F172A]">{enq.company || 'Direct'}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
@@ -1227,15 +1271,21 @@ export default function AdminDashboardPage() {
                         >
                           <option value="new">Status: New</option>
                           <option value="reviewing">Status: Reviewing</option>
+                          <option value="contacted">Status: Contacted</option>
+                          <option value="qualified">Status: Qualified</option>
                           <option value="proposal_sent">Status: Proposal Sent</option>
                           <option value="won">Status: Won / Closed</option>
+                          <option value="lost">Status: Lost</option>
+                          <option value="archived">Status: Archived</option>
                         </select>
-                        <span className="text-xs text-[#94A3B8]">{enq.date}</span>
+                        <span className="text-xs text-[#94A3B8]">
+                          {enq.created_at ? new Date(enq.created_at).toLocaleDateString() : enq.date}
+                        </span>
                       </div>
                     </div>
 
                     <div className="p-3.5 bg-neutral-50 rounded-lg border border-neutral-200 text-xs text-[#475569]">
-                      <div className="font-semibold text-[#0F172A] mb-1">Target Service: <span className="text-[#F5A623]">{enq.service}</span></div>
+                      <div className="font-semibold text-[#0F172A] mb-1">Target Service: <span className="text-[#F5A623]">{enq.service || enq.enquiry_type || 'General'}</span></div>
                       <div>{enq.message}</div>
                     </div>
                   </div>
@@ -1254,15 +1304,24 @@ export default function AdminDashboardPage() {
                 <p className="text-xs text-[#64748B]">Manage corporate contact points, emails, and database maintenance.</p>
               </div>
 
-              <div className="bg-white p-6 sm:p-7 rounded-xl border border-[#E2E8F0] shadow-sm space-y-4">
-                <h2 className="text-sm font-bold text-[#0F172A] uppercase">Corporate Contact Points</h2>
+              <form onSubmit={handleSaveSettings} className="bg-white p-6 sm:p-7 rounded-xl border border-[#E2E8F0] shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[#0F172A] uppercase">Corporate Contact Points</h2>
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="px-4 py-2 bg-[#06101E] hover:bg-[#0F172A] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5 text-[#F5A623]" /> {isSaving ? 'Saving...' : 'Save Settings'}
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-[#475569]">Primary Contact Email</label>
                     <input
                       type="text"
-                      defaultValue={cms.settings.company_email || (cms.settings as any).contact_email}
-                      onChange={(e) => updateSettings({ company_email: e.target.value })}
+                      value={settingsForm.company_email}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, company_email: e.target.value })}
                       className="w-full px-3.5 py-2 text-xs rounded-lg border border-[#CBD5E1]"
                     />
                   </div>
@@ -1270,8 +1329,8 @@ export default function AdminDashboardPage() {
                     <label className="text-xs font-bold text-[#475569]">Contact Phone Number</label>
                     <input
                       type="text"
-                      defaultValue={cms.settings.phone_primary || (cms.settings as any).contact_phone}
-                      onChange={(e) => updateSettings({ phone_primary: e.target.value })}
+                      value={settingsForm.phone_primary}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, phone_primary: e.target.value })}
                       className="w-full px-3.5 py-2 text-xs rounded-lg border border-[#CBD5E1]"
                     />
                   </div>
@@ -1279,33 +1338,33 @@ export default function AdminDashboardPage() {
                     <label className="text-xs font-bold text-[#475569]">Physical Office Address</label>
                     <input
                       type="text"
-                      defaultValue={cms.settings.address}
-                      onChange={(e) => updateSettings({ address: e.target.value })}
+                      value={settingsForm.address}
+                      onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
                       className="w-full px-3.5 py-2 text-xs rounded-lg border border-[#CBD5E1]"
                     />
                   </div>
                 </div>
-              </div>
+              </form>
 
-              {/* Reset to Factory Defaults */}
-              <div className="bg-red-50 p-6 rounded-xl border border-red-200 space-y-3">
-                <div className="flex items-center gap-2 text-red-700 font-bold text-sm">
-                  <AlertCircle className="w-4 h-4 text-red-600" />
-                  <span>Reset CMS to Factory Defaults</span>
+              {/* Refresh Live Database */}
+              <div className="bg-slate-50 p-6 rounded-xl border border-slate-200 space-y-3">
+                <div className="flex items-center gap-2 text-[#0F172A] font-bold text-sm">
+                  <RotateCcw className="w-4 h-4 text-[#F5A623]" />
+                  <span>Sync Live Database State</span>
                 </div>
-                <p className="text-xs text-red-600 leading-relaxed max-w-xl">
-                  This will clear all local browser modifications and revert all services, team members, sections, and case studies back to initial baseline data.
+                <p className="text-xs text-[#64748B] leading-relaxed max-w-xl">
+                  Re-fetch all services, products, case studies, team members, partners, articles, careers, and site settings directly from the backend database.
                 </p>
                 <button
-                  onClick={() => {
-                    if (confirm('Are you sure you want to restore default baseline content?')) {
-                      resetToDefault();
-                      showToast('CMS data restored to defaults.');
-                    }
+                  type="button"
+                  onClick={async () => {
+                    await refresh();
+                    await loadEnquiries();
+                    showToast('Live database content refreshed.');
                   }}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-2"
+                  className="px-4 py-2 bg-[#06101E] hover:bg-[#0F172A] text-white rounded-lg text-xs font-bold flex items-center gap-2"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Restore Baseline Data
+                  <RotateCcw className="w-3.5 h-3.5 text-[#F5A623]" /> Refresh From Database
                 </button>
               </div>
             </div>
@@ -1340,11 +1399,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Service Form */}
             {modalType === 'service' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveService(editingItem);
-                  showToast(`Saved service "${editingItem.title}".`);
-                  setModalType(null);
+                  try {
+                    await saveService(editingItem);
+                    showToast(`Saved service "${editingItem.title}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save service.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1424,11 +1487,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Product Form */}
             {modalType === 'product' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveProduct(editingItem);
-                  showToast(`Saved product "${editingItem.name}".`);
-                  setModalType(null);
+                  try {
+                    await saveProduct(editingItem);
+                    showToast(`Saved product "${editingItem.name}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save product.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1505,11 +1572,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Project Form */}
             {modalType === 'project' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveProject(editingItem);
-                  showToast(`Saved case study "${editingItem.title}".`);
-                  setModalType(null);
+                  try {
+                    await saveProject(editingItem);
+                    showToast(`Saved case study "${editingItem.title}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save case study.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1607,11 +1678,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Team Member Form */}
             {modalType === 'team' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveTeamMember(editingItem);
-                  showToast(`Saved team member "${editingItem.name}".`);
-                  setModalType(null);
+                  try {
+                    await saveTeamMember(editingItem);
+                    showToast(`Saved team member "${editingItem.name}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save team member.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1720,11 +1795,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Partner Form */}
             {modalType === 'partner' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  savePartner(editingItem);
-                  showToast(`Saved partner "${editingItem.name}".`);
-                  setModalType(null);
+                  try {
+                    await savePartner(editingItem);
+                    showToast(`Saved partner "${editingItem.name}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save partner.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1825,11 +1904,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Article Form */}
             {modalType === 'article' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveArticle(editingItem);
-                  showToast(`Saved article "${editingItem.title}".`);
-                  setModalType(null);
+                  try {
+                    await saveArticle(editingItem);
+                    showToast(`Saved article "${editingItem.title}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save article.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >
@@ -1907,11 +1990,15 @@ export default function AdminDashboardPage() {
             {/* Modal Body: Career Form */}
             {modalType === 'career' && (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  saveCareer(editingItem);
-                  showToast(`Saved career position "${editingItem.title}".`);
-                  setModalType(null);
+                  try {
+                    await saveCareer(editingItem);
+                    showToast(`Saved career position "${editingItem.title}" to database.`);
+                    setModalType(null);
+                  } catch (err: any) {
+                    showToast(err?.message || 'Failed to save career position.');
+                  }
                 }}
                 className="space-y-4 text-xs"
               >

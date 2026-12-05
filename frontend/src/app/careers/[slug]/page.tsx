@@ -4,22 +4,18 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, MapPin, Clock, Briefcase, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
-import { fallbackCareers } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 import { ApplicationForm } from './ApplicationForm';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return fallbackCareers.map((c) => ({
-    slug: c.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const career = fallbackCareers.find((c) => c.slug === slug);
+  const career = await api.getCareerBySlug(slug);
 
   if (!career) {
     return { title: 'Career Opening Not Found | Sardauna Tech Lab Ltd' };
@@ -33,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CareerDetailPage({ params }: Props) {
   const { slug } = await params;
-  const career = fallbackCareers.find((c) => c.slug === slug);
+  const career = await api.getCareerBySlug(slug);
 
   if (!career) {
     notFound();

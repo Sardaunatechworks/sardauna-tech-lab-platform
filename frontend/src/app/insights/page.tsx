@@ -3,14 +3,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Clock, User } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
-import { fallbackArticles } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Insights & Technical Perspectives | Sardauna Tech Lab Ltd',
   description: 'Articles, architectural case analyses, and technical perspectives on software engineering, retail ERPs, and digital systems in emerging markets.'
 };
 
-export default function InsightsIndexPage() {
+export default async function InsightsIndexPage() {
+  const articlesList = await api.getArticles();
   return (
     <div className="flex flex-col w-full">
       {/* 1. Header (Deep Navy) */}
@@ -34,7 +37,7 @@ export default function InsightsIndexPage() {
       <section className="bg-white text-[#0F172A] py-20 border-b border-[#E2E8F0]">
         <Container size="lg">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {fallbackArticles.map((article) => (
+            {articlesList.map((article) => (
               <Link
                 key={article.slug}
                 href={`/insights/${article.slug}`}

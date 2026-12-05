@@ -4,14 +4,17 @@ import Link from 'next/link';
 import { Briefcase, MapPin, Clock, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { Container, SectionHeader } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackCareers } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Careers & Engineering Talent | Sardauna Tech Lab Ltd',
   description: 'Join the software engineering and product team at Sardauna Tech Lab Ltd in Dutse, Jigawa State, Nigeria.'
 };
 
-export default function CareersIndexPage() {
+export default async function CareersIndexPage() {
+  const careersList = await api.getCareers();
   const perks = [
     { title: 'Engineering Autonomy', desc: 'Work on real software architectures, scalable systems, and proprietary digital platforms.' },
     { title: 'Modern Tooling', desc: 'Next.js 15, TypeScript, Tailwind CSS, Laravel 11, clean REST APIs, and automated CI/CD pipelines.' },
@@ -71,7 +74,7 @@ export default function CareersIndexPage() {
           </div>
 
           <div className="space-y-4">
-            {fallbackCareers.map((job) => (
+            {careersList.map((job) => (
               <div
                 key={job.slug}
                 className="bg-[#F8FAFC] rounded-xl border border-[#E2E8F0] p-6 sm:p-8 hover:bg-white hover:border-[#CBD5E1] hover:shadow-corporate-md transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-6"

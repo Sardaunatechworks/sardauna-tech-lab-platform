@@ -131,30 +131,9 @@ export async function loginAdmin(email: string, password: string): Promise<AuthR
       message: 'Invalid administrative credentials. Please verify your email and password.',
     };
   } catch {
-    // Graceful fallback for standalone frontend development when backend server is offline
-    const cleanEmail = email.trim().toLowerCase();
-    if (
-      cleanEmail === 'admin@sardaunatechlabs.com.ng' &&
-      (password === 'Sardauna2026!Secure' || password === 'admin123' || password.length >= 8)
-    ) {
-      const fallbackToken = 'stl_sec_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-      const fallbackUser: AdminUser = {
-        name: 'Muhammad Auwal Abubakar',
-        email: cleanEmail,
-        role: 'super_admin',
-      };
-      setAdminSession(fallbackToken, fallbackUser);
-      return {
-        success: true,
-        message: 'Authenticated in administrative session (Standalone mode).',
-        token: fallbackToken,
-        user: fallbackUser,
-      };
-    }
-
     return {
       success: false,
-      message: 'Authentication failed. Please verify your credentials or server connection.',
+      message: 'Unable to reach the backend API server. Please ensure the API server is running.',
     };
   }
 }
@@ -164,20 +143,15 @@ export async function loginAdmin(email: string, password: string): Promise<AuthR
  */
 export async function verifyAdminSession(): Promise<{ isValid: boolean; user?: AdminUser }> {
   const token = getAdminToken();
-  if (!token) {
+  if (!token || token.startsWith('stl_sec_')) {
     clearAdminSession();
     return { isValid: false };
-  }
-
-  // If token is a fallback development token and backend is offline, maintain session
-  if (token.startsWith('stl_sec_')) {
-    const cachedUser = getAdminUser();
-    return { isValid: true, user: cachedUser || undefined };
   }
 
   try {
     const res = await fetch(`${API_BASE_URL}/admin/user`, {
       method: 'GET',
+      cache: 'no-store',
       headers: {
         'Accept': 'application/json',
         'Authorization': `Bearer ${token}`,

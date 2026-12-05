@@ -5,21 +5,17 @@ import Link from 'next/link';
 import { ArrowLeft, Clock, User, Calendar, Share2, ArrowRight } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackArticles } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return fallbackArticles.map((a) => ({
-    slug: a.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = fallbackArticles.find((a) => a.slug === slug);
+  const article = await api.getArticleBySlug(slug);
 
   if (!article) {
     return { title: 'Article Not Found | Sardauna Tech Lab Ltd' };
@@ -33,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ArticleDetailPage({ params }: Props) {
   const { slug } = await params;
-  const article = fallbackArticles.find((a) => a.slug === slug);
+  const article = await api.getArticleBySlug(slug);
 
   if (!article) {
     notFound();

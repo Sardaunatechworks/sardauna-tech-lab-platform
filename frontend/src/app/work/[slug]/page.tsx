@@ -14,21 +14,17 @@ import {
 } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { Button } from '@/components/ui/Button';
-import { fallbackProjects } from '@/lib/data';
+import { api } from '@/lib/api';
+
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return fallbackProjects.map((p) => ({
-    slug: p.slug,
-  }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const project = fallbackProjects.find((p) => p.slug === slug);
+  const project = await api.getProjectBySlug(slug);
 
   if (!project) {
     return { title: 'Case Study Not Found | Sardauna Tech Lab Ltd' };
@@ -42,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProjectDetailPage({ params }: Props) {
   const { slug } = await params;
-  const project = fallbackProjects.find((p) => p.slug === slug);
+  const project = await api.getProjectBySlug(slug);
 
   if (!project) {
     notFound();
